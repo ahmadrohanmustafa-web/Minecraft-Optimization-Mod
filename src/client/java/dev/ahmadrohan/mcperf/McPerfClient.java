@@ -7,7 +7,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.LinkedHashMap;
 import java.util.Locale;
+import java.util.Map;
 
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 
@@ -29,8 +31,7 @@ public final class McPerfClient implements ClientModInitializer {
 	private int count;
 	private long last;
 	private long endAt;
-	private long gcCountStart;
-	private long gcMillisStart;
+	private Map<String, long[]> gcStart;
 
 	@Override
 	public void onInitializeClient() {
@@ -64,8 +65,7 @@ public final class McPerfClient implements ClientModInitializer {
 		count = 0;
 		last = 0;
 		endAt = System.nanoTime() + seconds * 1_000_000_000L;
-		gcCountStart = gc(true);
-		gcMillisStart = gc(false);
+		gcStart = gc();
 	}
 
 	private void finish(Minecraft client) {
@@ -75,10 +75,10 @@ public final class McPerfClient implements ClientModInitializer {
 		FrameStats s = FrameStats.of(data, count);
 		String summary = String.format(Locale.ROOT,
 				"frames=%d%naverage_fps=%.1f%none_percent_low_fps=%.1f%nmedian_ms=%.2f%np95_ms=%.2f%np99_ms=%.2f%n"
-						+ "max_ms=%.2f%nframes_over_50ms=%d%ngc_count=%d%ngc_ms=%d%nrender_distance=%d%njava=%s%n",
+						+ "max_ms=%.2f%nframes_over_50ms=%d%nrender_distance=%d%njava=%s%nheap_max_mb=%d%n%s",
 				s.frames(), s.averageFps(), s.onePercentLowFps(), s.medianMs(), s.p95Ms(), s.p99Ms(), s.maxMs(),
-				s.framesOver50Ms(), gc(true) - gcCountStart, gc(false) - gcMillisStart,
-				client.options.renderDistance().get(), System.getProperty("java.version"));
+				s.framesOver50Ms(), client.options.renderDistance().get(), System.getProperty("java.version"),
+				Runtime.getRuntime().maxMemory() / (1024 * 1024), gcReport());
 		String stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"));
 		Path dir = FabricLoader.getInstance().getGameDir().resolve("mcperf");
 		String message;
@@ -96,11 +96,21 @@ public final class McPerfClient implements ClientModInitializer {
 		if (client.player != null) client.player.sendSystemMessage(Component.literal(message));
 	}
 
-	private static long gc(boolean wantCount) {
-		long sum = 0;
+	private String gcReport() {
+		StringBuilder report = new StringBuilder();
+		gc().forEach((name, now) -> {
+			long[] before = gcStart.getOrDefault(name, new long[2]);
+			report.append("gc[").append(name).append("] count=").append(now[0] - before[0])
+					.append(" ms=").append(now[1] - before[1]).append(System.lineSeparator());
+		});
+		return report.toString();
+	}
+
+	private static Map<String, long[]> gc() {
+		Map<String, long[]> beans = new LinkedHashMap<>();
 		for (GarbageCollectorMXBean bean : ManagementFactory.getGarbageCollectorMXBeans()) {
-			sum += Math.max(0, wantCount ? bean.getCollectionCount() : bean.getCollectionTime());
+			beans.put(bean.getName(), new long[] {bean.getCollectionCount(), bean.getCollectionTime()});
 		}
-		return sum;
+		return beans;
 	}
 }
