@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "id": "mcperf",
+  "version": "${version}",
+  "name": "MC Perf Recorder",
+  "description": "Records frame times for before/after performance comparisons.",
+  "authors": ["ahmadrohan"],
+  "environment": "client",
+  "entrypoints": { "client": ["dev.ahmadrohan.mcperf.McPerfClient"] },
+  "depends": { "fabricloader": ">=0.20.1", "minecraft": "~26.3", "java": ">=25", "fabric-api": "*" }
+}
